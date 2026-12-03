@@ -184,6 +184,8 @@ describe('vault search cache', () => {
     expect(vault.indexPhase).toBe('ready')
     expect(vault.indexWork).toBe('embedding')
     expect(vault.searchDegraded).toBe(true)
+    expect(vault.embeddingError).toContain('500')
+    expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(3)
     fetchMock.mockImplementation(embedFetch([[1, 0, 0, 0]]).getMockImplementation()!)
     fetchMock.mockClear()
     await vault.queryRanked('zephyrword')

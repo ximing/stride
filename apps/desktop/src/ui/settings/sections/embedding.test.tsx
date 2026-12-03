@@ -7,7 +7,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetSecretsStore, setSecretsStore, SETTINGS_STORAGE_KEY, SettingsService } from '../../../services/settings/settings.service'
 import { VaultService } from '../../../services/vault/vault.service'
-import { degradedReason, EmbeddingSection, parseEmbeddingDim } from './embedding'
+import { degradedReason, embeddingBanner, EmbeddingSection, parseEmbeddingDim } from './embedding'
 
 function defaultForm() {
   return {
@@ -258,6 +258,35 @@ describe('embedding settings section', () => {
       setInputValue(field('embedding-dim'), '4')
     })
     expect(document.querySelector('[data-testid="embedding-degraded"]')?.textContent).toContain('temporarily unavailable')
+    expect(document.querySelector('[data-testid="embedding-retry"]')).not.toBeNull()
+
+    await act(async () => {
+      vault.indexPhase = 'rebuilding'
+      vault.indexDone = 2
+      vault.indexTotal = 8
+      vault.embeddingError = ''
+    })
+    expect(document.querySelector('[data-testid="embedding-degraded"]')?.textContent).toContain('Embedding notes (2/8)')
+    expect(document.querySelector('[data-testid="embedding-retry"]')).toBeNull()
+
+    await act(async () => {
+      vault.indexPhase = 'ready'
+      vault.indexWork = 'embedding'
+      vault.indexDone = 3
+      vault.indexTotal = 8
+      vault.embeddingError = 'Embedding request failed (429)'
+      vault.embeddingBusy = true
+    })
+    expect(document.querySelector('[data-testid="embedding-degraded"]')?.textContent).toContain('Embedding notes (3/8)')
+    expect(document.querySelector('[data-testid="embedding-retry"]')).toBeNull()
+
+    await act(async () => {
+      vault.embeddingBusy = false
+    })
+    expect(document.querySelector('[data-testid="embedding-degraded"]')?.textContent).toContain('Embedding request failed (429)')
+    await act(async () => {
+      button('embedding-retry').click()
+    })
   })
 
   it('parseEmbeddingDim accepts only positive integers', () => {
@@ -274,5 +303,15 @@ describe('embedding settings section', () => {
     expect(degradedReason({ endpoint: '', model: '', apiKey: '', dim: 0, intended: false, active: false })).toContain('not configured')
     expect(degradedReason({ endpoint: 'https://x.dev', model: 'm', apiKey: '', dim: 4, intended: true, active: false })).toContain('API key is missing')
     expect(degradedReason({ endpoint: 'https://x.dev', model: 'm', apiKey: 'k', dim: 4, intended: true, active: true })).toContain('temporarily unavailable')
+  })
+
+  it('offers retry after an embed failure and hides it while notes are still embedding', () => {
+    const runtime = { endpoint: 'https://x.dev', model: 'm', apiKey: 'k', dim: 4, intended: true, active: true }
+    expect(embeddingBanner({ runtime, rebuilding: true, done: 1, total: 4, detail: '' }).text).toContain('1/4')
+    expect(embeddingBanner({ runtime, rebuilding: true, done: 1, total: 4, detail: 'old' }).retry).toBe(false)
+    const failed = embeddingBanner({ runtime, rebuilding: false, done: 1, total: 4, detail: 'Embedding request failed (500)' })
+    expect(failed.retry).toBe(true)
+    expect(failed.text).toContain('500')
+    expect(embeddingBanner({ runtime, rebuilding: false, done: 0, total: 0, detail: '' }).retry).toBe(true)
   })
 })

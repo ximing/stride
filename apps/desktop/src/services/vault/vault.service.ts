@@ -233,6 +233,10 @@ export class VaultService extends Service {
   searchHits: { id: string; score: number }[] = []
   searchMode = ''
   searchDegraded = false
+  /** Last document-embed failure. Empty while a rebuild is healthy or after the gap closes. */
+  embeddingError = ''
+  /** True while a document-embed pass is in flight. Retry waits until it finishes. */
+  embeddingBusy = false
   indexPhase: 'idle' | 'rebuilding' | 'ready' | 'error' = 'idle'
   indexWork: 'idle' | 'indexing' | 'embedding' = 'idle'
   indexDone = 0

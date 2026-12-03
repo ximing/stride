@@ -168,6 +168,8 @@ export const zh: DeepString<Catalog> = {
       notConfigured: '尚未配置向量搜索 — 请填写端点、模型和正整数维度。搜索会退回文本（BM25）。',
       keyMissing: '缺少 API 密钥，向量搜索未启用。搜索会退回文本（BM25）。',
       unavailable: '向量搜索暂时不可用 — 维度已更改，索引需要重建，或嵌入请求失败。搜索会退回文本（BM25）。',
+      working: '正在嵌入笔记（{{done}}/{{total}}）。完成前搜索使用文本。',
+      failed: '嵌入失败：{{detail}} 搜索会退回文本（BM25）。',
       save: '保存嵌入设置',
     },
     git: {

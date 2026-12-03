@@ -41,6 +41,50 @@ describe('embedding endpoint', () => {
     ])
   })
 
+  it('sends dimensions so a model can return a non-default width', async () => {
+    let body: { dimensions?: number } = {}
+    const client = new EmbeddingClient(async (_input, init) => {
+      body = JSON.parse(String(init?.body)) as { dimensions?: number }
+      return new Response(JSON.stringify({
+        data: [{ index: 0, embedding: [1, 0] }],
+      }), { status: 200 })
+    })
+    await client.embed(['hello'], { ...settings, endpoint: 'https://example.com/v1', dim: 2560 })
+    expect(body.dimensions).toBe(2560)
+  })
+
+  it('retries without dimensions when the model rejects the field', async () => {
+    const bodies: { dimensions?: number }[] = []
+    const client = new EmbeddingClient(async (_input, init) => {
+      const parsed = JSON.parse(String(init?.body)) as { dimensions?: number }
+      bodies.push(parsed)
+      if (parsed.dimensions !== undefined) {
+        return new Response(JSON.stringify({
+          error: { message: 'This model does not support specifying dimensions.' },
+        }), { status: 400 })
+      }
+      return new Response(JSON.stringify({
+        data: [{ index: 0, embedding: [1, 0] }],
+      }), { status: 200 })
+    })
+    await expect(client.embed(['hello'], { ...settings, endpoint: 'https://example.com/v1' })).resolves.toEqual([[1, 0]])
+    expect(bodies.map((item) => item.dimensions)).toEqual([2, undefined])
+    expect(client.calls).toBe(1)
+  })
+
+  it('keeps an invalid dimension as an error instead of dropping it', async () => {
+    let requests = 0
+    const client = new EmbeddingClient(async () => {
+      requests += 1
+      return new Response(JSON.stringify({
+        error: { message: 'dimension must be in [1024, 2048]' },
+      }), { status: 400 })
+    })
+    await expect(client.embed(['hello'], { ...settings, endpoint: 'https://example.com/v1', dim: 2560 }))
+      .rejects.toThrow('Embedding request failed (400): dimension must be in [1024, 2048]')
+    expect(requests).toBe(1)
+  })
+
   it('still rejects an empty endpoint before any request', async () => {
     const client = new EmbeddingClient(async () => {
       throw new Error('must not fetch')

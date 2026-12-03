@@ -162,6 +162,8 @@ export const en = {
       notConfigured: 'Vector search is not configured — set the endpoint, model, and a positive dim. Search falls back to text (BM25).',
       keyMissing: 'Vector search is inactive because the API key is missing. Search falls back to text (BM25).',
       unavailable: 'Vector search is temporarily unavailable — the dim changed and the index needs a rebuild, or embedding requests are failing. Search falls back to text (BM25).',
+      working: 'Embedding notes ({{done}}/{{total}}). Search uses text until this finishes.',
+      failed: 'Embedding failed: {{detail}} Search falls back to text (BM25).',
       save: 'Save embedding settings',
     },
     git: {

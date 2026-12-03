@@ -14,17 +14,40 @@ export class EmbeddingClient {
     const endpoint = canonicalEmbeddingEndpoint(settings.endpoint)
     if (!endpoint) throw new Error('No embedding endpoint')
     this.calls += 1
-    const response = await this.fetchImpl(`${endpoint}/embeddings`, {
+    const url = `${endpoint}/embeddings`
+    const headers = {
+      'content-type': 'application/json',
+      authorization: `Bearer ${settings.apiKey}`,
+    }
+    const payload: { model: string; input: string[]; dimensions?: number } = {
+      model: settings.model,
+      input: texts,
+    }
+    // Qwen and OpenAI text-embedding-3 return their default width unless this is set.
+    // qwen3.7-text-embedding stays at 1024 until dimensions is 2560.
+    if (settings.dim > 0) payload.dimensions = settings.dim
+    let response = await this.fetchImpl(url, {
       method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        authorization: `Bearer ${settings.apiKey}`,
-      },
-      body: JSON.stringify({ model: settings.model, input: texts }),
+      headers,
+      body: JSON.stringify(payload),
       signal,
     })
+    if (!response.ok && payload.dimensions !== undefined && response.status === 400) {
+      const detail = await errorDetail(response)
+      // ada-002 and some local servers reject the field. An invalid width must stay an error.
+      if (dimensionsUnsupported(detail)) {
+        response = await this.fetchImpl(url, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ model: payload.model, input: payload.input }),
+          signal,
+        })
+      } else {
+        throw new Error(embeddingFailure(response.status, detail))
+      }
+    }
     if (!response.ok) {
-      throw new Error(`Embedding request failed (${response.status})`)
+      throw new Error(embeddingFailure(response.status, await errorDetail(response)))
     }
     const json = (await response.json()) as EmbeddingResponse
     const rows = json.data ?? []
@@ -39,4 +62,34 @@ export class EmbeddingClient {
       return row.embedding
     })
   }
+}
+
+function embeddingFailure(status: number, detail: string): string {
+  return detail ? `Embedding request failed (${status}): ${detail}` : `Embedding request failed (${status})`
+}
+
+async function errorDetail(response: Response): Promise<string> {
+  const text = (await response.text()).replace(/\s+/g, ' ').trim()
+  if (!text) return ''
+  try {
+    const json = JSON.parse(text) as { error?: { message?: string } | string; message?: string }
+    const message = typeof json.error === 'string'
+      ? json.error
+      : json.error?.message || json.message
+    if (message) return clip(message)
+  } catch {
+    // The body is plain text.
+  }
+  return clip(text)
+}
+
+function clip(text: string): string {
+  return text.length > 180 ? `${text.slice(0, 177)}…` : text
+}
+
+function dimensionsUnsupported(detail: string): boolean {
+  return /does not support (specifying )?dimensions/i.test(detail)
+    || /unsupported (parameter|argument).{0,40}dimensions/i.test(detail)
+    || /unknown (parameter|field).{0,40}dimensions/i.test(detail)
+    || /unrecognized.{0,40}dimensions/i.test(detail)
 }

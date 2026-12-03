@@ -50,6 +50,22 @@ export function degradedReason(runtime: EmbeddingRuntime): string {
   return t('settings.embedding.unavailable')
 }
 
+export function embeddingBanner(input: {
+  runtime: EmbeddingRuntime
+  rebuilding: boolean
+  done: number
+  total: number
+  detail: string
+}): { text: string; retry: boolean } {
+  if (!input.runtime.intended) return { text: t('settings.embedding.notConfigured'), retry: false }
+  if (!input.runtime.active) return { text: t('settings.embedding.keyMissing'), retry: false }
+  if (input.rebuilding) {
+    return { text: t('settings.embedding.working', { done: input.done, total: input.total }), retry: false }
+  }
+  if (input.detail) return { text: t('settings.embedding.failed', { detail: input.detail }), retry: true }
+  return { text: t('settings.embedding.unavailable'), retry: true }
+}
+
 function embeddingTestText(testResult: string): string {
   if (testResult === 'ok') return t('common.connectionOk')
   if (testResult === 'dim') return t('settings.embedding.dim')
@@ -74,6 +90,15 @@ export const EmbeddingSection = observer(function EmbeddingSection() {
   const testResult = settings.embeddingTestResult
   const testOk = testResult === 'ok'
   const testDimMismatch = testResult === 'dim' || testResult.startsWith('dim:')
+  const banner = vault.searchDegraded
+    ? embeddingBanner({
+      runtime: settings.embeddingRuntime(),
+      rebuilding: vault.embeddingBusy || vault.indexPhase === 'rebuilding' || vault.indexWork === 'indexing',
+      done: vault.indexDone,
+      total: vault.indexTotal,
+      detail: vault.embeddingError,
+    })
+    : null
 
   // Echo the stored mask into the draft so an untouched save keeps the key
   // (an empty draft would clear it). Refires only when the mask itself changes
@@ -85,10 +110,28 @@ export const EmbeddingSection = observer(function EmbeddingSection() {
 
   return (
     <div className="settings-embedding" data-testid="settings-section-embedding">
-      {vault.searchDegraded ? (
+      {banner ? (
         <div className="settings-embedding-degraded" role="status" data-testid="embedding-degraded">
           <Mark icon={CircleAlert} size={16} />
-          <span>{degradedReason(settings.embeddingRuntime())}</span>
+          <span>{banner.text}</span>
+          {banner.retry ? (
+            <Button
+              tone="secondary"
+              size="sm"
+              data-testid="embedding-retry"
+              onClick={() => {
+                const runtime = settings.embeddingRuntime()
+                if (vault.index && runtime.active && vault.index.dim !== runtime.dim) {
+                  void vault.reopenForSettings()
+                  return
+                }
+                if (vault.indexPhase === 'error') vault.retryIndex()
+                else vault.retryMisses()
+              }}
+            >
+              {t('common.retry')}
+            </Button>
+          ) : null}
         </div>
       ) : null}
       <div className="settings-embedding-field">

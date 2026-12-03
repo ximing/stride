@@ -23,6 +23,16 @@
   margin-top: 2px;
 }
 
+.settings-embedding-degraded > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-embedding-degraded > .sd-btn {
+  flex: none;
+  align-self: center;
+}
+
 .settings-embedding-field {
   display: flex;
   flex-direction: column;

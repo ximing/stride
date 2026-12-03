@@ -15,12 +15,26 @@ import {
   type NoteIndex,
   type SearchHit,
 } from '@stride/core'
+import { t } from '../../i18n'
 import type { EmbeddingRuntime } from '../settings/settings.service'
 import { isMemoryFixture } from '../platform/runtime'
 import type { VaultService } from './vault.service'
 
 const EMBED_BATCH = 16
+const EMBED_ATTEMPTS = 3
 const EMBED_ABORT_POLL_MS = 200
+const embedPasses = new WeakMap<VaultService, number>()
+
+function beginEmbedPass(vault: VaultService): number {
+  const pass = (embedPasses.get(vault) ?? 0) + 1
+  embedPasses.set(vault, pass)
+  vault.embeddingBusy = true
+  return pass
+}
+
+function endEmbedPass(vault: VaultService, pass: number) {
+  if (embedPasses.get(vault) === pass) vault.embeddingBusy = false
+}
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -174,6 +188,7 @@ export function retryIndex(vault: VaultService) {
 }
 
 export function retryMisses(vault: VaultService) {
+  if (vault.embeddingBusy) return
   if (vault.phase !== 'ready' || !vault.rebuilder || vault.indexPhase !== 'ready' || vault.indexWork !== 'embedding') return
   const epoch = vault.rebuildEpoch
   void embedMisses(vault, epoch)
@@ -396,6 +411,21 @@ export async function embedGroups(
   shouldContinue: () => boolean,
   disk: SearchDiskCache | null,
 ): Promise<Map<string, number[]> | null> {
+  const pass = beginEmbedPass(vault)
+  try {
+    return await embedGroupRows(vault, embedNotes, runtime, shouldContinue, disk)
+  } finally {
+    endEmbedPass(vault, pass)
+  }
+}
+
+async function embedGroupRows(
+  vault: VaultService,
+  embedNotes: readonly CacheNote[],
+  runtime: EmbeddingRuntime,
+  shouldContinue: () => boolean,
+  disk: SearchDiskCache | null,
+): Promise<Map<string, number[]> | null> {
   const found = new Map<string, number[]>()
   const groups = new Map<string, { text: string; ids: string[] }>()
   for (const note of embedNotes) {
@@ -403,29 +433,18 @@ export async function embedGroups(
     if (group) group.ids.push(note.id)
     else groups.set(note.contentHash, { text: note.text, ids: [note.id] })
   }
+  vault.embeddingError = ''
   const rows = [...groups.entries()]
   for (let offset = 0; offset < rows.length; offset += EMBED_BATCH) {
     if (offset > 0) await nextMacrotask()
     if (!shouldContinue()) return null
     const slice = rows.slice(offset, offset + EMBED_BATCH)
-    let vectors: number[][] | null = null
-    // A later open only flips shouldContinue. Abort the in-flight embed so that open is not stuck on fetch.
-    const controller = new AbortController()
-    const watch = setInterval(() => {
-      if (!shouldContinue()) controller.abort()
-    }, EMBED_ABORT_POLL_MS)
-    try {
-      if (!shouldContinue()) controller.abort()
-      vectors = await embeddingClient.embed(
-        slice.map(([, group]) => group.text),
-        embeddingSettings(vault, runtime),
-        controller.signal,
-      )
-    } catch {
-      vectors = null
-    } finally {
-      clearInterval(watch)
-    }
+    const vectors = await embedInput(
+      vault,
+      slice.map(([, group]) => group.text),
+      runtime,
+      shouldContinue,
+    )
     if (!shouldContinue()) return null
     if (!vectors || vectors.length !== slice.length) continue
     let covered = 0
@@ -433,7 +452,14 @@ export async function embedGroups(
       const hash = slice[index]?.[0]
       const group = slice[index]?.[1]
       const vector = vectors[index]
-      if (!hash || !group || !vector || vector.length !== runtime.dim) continue
+      if (!hash || !group || !vector) continue
+      if (vector.length !== runtime.dim) {
+        vault.embeddingError = t('settings.embedding.dimDetail', {
+          expected: String(runtime.dim),
+          actual: String(vector.length),
+        })
+        continue
+      }
       if (vector.some((value) => !Number.isFinite(value))) continue
       disk?.remember(hash, vector, true)
       covered += group.ids.length
@@ -448,7 +474,55 @@ export async function embedGroups(
       }
     }
   }
+  if (embedNotes.every((note) => found.has(note.id))) vault.embeddingError = ''
   return found
+}
+
+async function embedInput(
+  vault: VaultService,
+  texts: string[],
+  runtime: EmbeddingRuntime,
+  shouldContinue: () => boolean,
+): Promise<number[][] | null> {
+  let lastError: unknown = null
+  for (let attempt = 0; attempt < EMBED_ATTEMPTS; attempt += 1) {
+    if (attempt > 0) await nextMacrotask()
+    if (!shouldContinue()) return null
+    // A later open only flips shouldContinue. Abort the in-flight embed so that open is not stuck on fetch.
+    const controller = new AbortController()
+    const watch = setInterval(() => {
+      if (!shouldContinue()) controller.abort()
+    }, EMBED_ABORT_POLL_MS)
+    try {
+      if (!shouldContinue()) controller.abort()
+      return await embeddingClient.embed(texts, embeddingSettings(vault, runtime), controller.signal)
+    } catch (error) {
+      if (!shouldContinue()) return null
+      lastError = error
+      if (batchLimit(error) && texts.length > 1) {
+        const mid = Math.ceil(texts.length / 2)
+        const left = await embedInput(vault, texts.slice(0, mid), runtime, shouldContinue)
+        if (!left || !shouldContinue()) return left
+        const right = await embedInput(vault, texts.slice(mid), runtime, shouldContinue)
+        if (!right) return null
+        return [...left, ...right]
+      }
+      if (!retryableEmbedError(error)) break
+    } finally {
+      clearInterval(watch)
+    }
+  }
+  vault.embeddingError = errorText(lastError)
+  return null
+}
+
+function retryableEmbedError(error: unknown): boolean {
+  return /Embedding request failed \((?:429|500|502|503|504)\)/.test(errorText(error))
+    || error instanceof TypeError
+}
+
+function batchLimit(error: unknown): boolean {
+  return /input length|batch size|too many inputs|range of input|maximum of \d+/i.test(errorText(error))
 }
 
 export function embeddingSettings(vault: VaultService, runtime: EmbeddingRuntime) {

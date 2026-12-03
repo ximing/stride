@@ -165,6 +165,8 @@ export async function openBackendBody(vault: VaultService, backend: FileSystemBa
     vault.searchHits = []
     vault.searchQuery = ''
     vault.searchMode = ''
+    vault.embeddingError = ''
+    vault.embeddingBusy = false
     vault.searchDegraded = runtime.intended && !runtime.active
     vault.listFilterService.clear()
     vault.renameFromHeading = state.renameFromHeading

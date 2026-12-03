@@ -194,7 +194,11 @@ describe('settings service', () => {
     expect(settings.embeddingTestResult).toBe('ok')
     expect(localStorage.getItem(SETTINGS_STORAGE_KEY)).toBeNull()
     const init = fetchMock.mock.calls[0]?.[1]
-    expect(JSON.parse(String(init?.body)).input).toEqual(['connection test'])
+    expect(JSON.parse(String(init?.body))).toMatchObject({
+      model: 'fixture-embed',
+      input: ['connection test'],
+      dimensions: 4,
+    })
 
     fetchMock.mockResolvedValueOnce(new Response('no', { status: 401 }))
     await settings.testEmbedding()

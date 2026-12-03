@@ -170,6 +170,10 @@ export const StatusBar = observer(function StatusBar() {
   const layout = useService(LayoutService)
   const settingsPage = useService(SettingsPageService)
   const updateCheck = useService(UpdateCheckService)
+  const indexRetry = !vault.embeddingBusy && (
+    vault.indexPhase === 'error'
+    || (vault.indexPhase === 'ready' && vault.indexWork === 'embedding')
+  )
   return (
     <footer className="statusbar" data-testid="statusbar">
       <VaultSwitcher side="top" />
@@ -181,7 +185,7 @@ export const StatusBar = observer(function StatusBar() {
       ) : null}
       <GitStatusBadge />
       {isCommitGateOutput(git.output) ? <GitSolveButton output={git.output} /> : null}
-      {vault.indexPhase === 'error' || (vault.indexPhase === 'ready' && vault.indexWork === 'embedding') ? (
+      {indexRetry ? (
         <Tip content={vault.indexPhase === 'error' ? translate('shell.indexFailedTitle') : translate('shell.indexEmbeddingTitle')}>
         <Button
           tone="quiet"
@@ -197,7 +201,7 @@ export const StatusBar = observer(function StatusBar() {
         </Tip>
       ) : (
         <span
-          className={`statusbar-item statusbar-index${vault.indexPhase === 'rebuilding' ? ' is-busy' : ''}`}
+          className={`statusbar-item statusbar-index${vault.indexPhase === 'rebuilding' || vault.embeddingBusy ? ' is-busy' : ''}`}
           data-testid="index-status"
         >
           <Mark icon={Search} size={14} />
