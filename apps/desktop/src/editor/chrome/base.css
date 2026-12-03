@@ -925,9 +925,9 @@
 .editor-toolbar {
   gap: 6px;
   position: relative;
-  /* Share the paper column's axis: same max-width and centering as the
-     ProseMirror body, so the toolbar's left edge matches the text edge. */
-  max-width: var(--sd-note-max-width);
+  /* The toolbar uses the full stage width; only the document itself is
+     capped to the reading column. Overflow still collapses on narrow stages. */
+  max-width: none;
   margin: 0 auto;
   /* Quiet band, no card: the tools float on the paper with breathing room
      above and below (Notion/Craft keep the chrome nearly invisible); the
@@ -940,7 +940,7 @@
 
 .editor-toolbar-inner,
 .editor-toolbar-measure {
-  gap: 2px;
+  gap: 4px;
 }
 
 .editor-toolbar .editor-tool,
@@ -1018,20 +1018,23 @@
 
 .editor-tool-select {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
+  gap: 6px;
   width: auto;
   min-width: 64px;
   height: 28px;
-  padding: 0 6px 0 8px;
+  margin-inline: 2px;
+  padding: 0 8px;
   border: 1px solid transparent;
   border-radius: var(--sd-radius);
   background: transparent;
   color: var(--sd-muted);
   font-size: 13px;
   line-height: 1;
-  /* Labels like "Align left" must never wrap onto a second line. */
+  /* Keep the label, chevron, and hover plate at their measured width. The
+     overflow observer includes these margins when fitting the toolbar. */
   white-space: nowrap;
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
