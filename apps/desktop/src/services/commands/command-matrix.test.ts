@@ -2,10 +2,12 @@ import { register, resolve } from '@rabjs/react'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 import { createNote, type StrideNote } from '@stride/core/note'
+import { Editor } from '@tiptap/core'
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import manifest from '../../appCommandManifest.json'
+import { createEditorExtensions } from '../../editor/extensions'
 import { CommandPalette } from '../../ui/overlays/command-palette'
 import { CommandService } from './command.service'
 import {
@@ -47,12 +49,16 @@ const EDITOR_KEYMAP_CHORDS = [
   'Mod+E',
   'Mod+Alt+2',
   'Mod+Alt+3',
+  'Mod+0',
   'Mod+Shift+7',
   'Mod+Shift+8',
   'Mod+Shift+B',
   'Mod+Shift+H',
   'Mod+Shift+S',
   'Mod+Shift+L',
+  'Mod+Shift+C',
+  'Mod+Shift+O',
+  'Mod+Shift+U',
   'Mod+Shift+E',
   'Mod+Shift+R',
   'Mod+Shift+J',
@@ -236,6 +242,38 @@ describe('shortcut dispatch matrix', () => {
     } finally {
       execute.mockRestore()
       await unmountPalette()
+    }
+  })
+
+  it('gives the focused document heading and quote shortcuts before tab selection', () => {
+    readyVault()
+    const service = resolve(CommandService)
+    const host = document.createElement('div')
+    document.body.append(host)
+    const editor = new Editor({ element: host, extensions: createEditorExtensions(), content: '<p>Heading</p>' })
+    const dispatch = (event: KeyboardEvent) => service.dispatchKeydown(event)
+    window.addEventListener('keydown', dispatch, true)
+    try {
+      editor.view.focus()
+      const mac = /Mac|iP(hone|ad|od)/.test(navigator.platform)
+      for (const level of [1, 2, 3, 4, 5, 6]) {
+        const event = new KeyboardEvent('keydown', {
+          key: String(level), metaKey: mac, ctrlKey: !mac, bubbles: true, cancelable: true,
+        })
+        editor.view.dom.dispatchEvent(event)
+        expect(event.defaultPrevented).toBe(true)
+        expect(editor.isActive('heading', { level })).toBe(true)
+      }
+      const quote = new KeyboardEvent('keydown', {
+        key: '8', metaKey: mac, ctrlKey: !mac, bubbles: true, cancelable: true,
+      })
+      editor.view.dom.dispatchEvent(quote)
+      expect(quote.defaultPrevented).toBe(true)
+      expect(editor.isActive('blockquote')).toBe(true)
+    } finally {
+      window.removeEventListener('keydown', dispatch, true)
+      editor.destroy()
+      host.remove()
     }
   })
 

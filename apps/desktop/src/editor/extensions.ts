@@ -90,6 +90,31 @@ const mermaidBlock = MermaidBlock.extend({
   },
 })
 
+const headingLevels = [1, 2, 3, 4, 5, 6] as const
+
+const DocStarterKit = StarterKit.extend({
+  addKeyboardShortcuts() {
+    return {
+      ...Object.fromEntries(headingLevels.map((level) => [
+        `Mod-${level}`,
+        () => this.editor.commands.toggleHeading({ level }),
+      ])),
+      'Mod-0': () => this.editor.commands.setParagraph(),
+      'Mod-8': () => this.editor.commands.toggleBlockquote(),
+      'Mod-Shift-o': () => this.editor.commands.toggleOrderedList(),
+      'Mod-Shift-u': () => this.editor.commands.toggleBulletList(),
+    }
+  },
+})
+
+const DocTextAlign = TextAlign.extend({
+  addKeyboardShortcuts() {
+    return {
+      ...this.parent?.(),
+      'Mod-Shift-c': () => this.editor.commands.setTextAlign('center'),
+    }
+  },
+})
 export type FormatName =
   | 'bold'
   | 'italic'
@@ -106,8 +131,8 @@ export type FormatName =
   | 'hr'
 
 // The editor keymap (StarterKit & friends) owns editing chords only. It must
-// never bind a chord the app command manifest owns — the manifest dispatcher
-// listens on window capture and would shadow the editor binding. That is why
+// yield to app commands handled on window capture. The dispatcher yields
+// overlapping tab chords to the keymap when the editable document has focus. That is why
 // there is no Mod-k link shortcut here: Mod+K is the command palette app-wide
 // (T6.2), and the link form opens via the toolbar instead.
 export function createEditorExtensions(options: {
@@ -123,14 +148,14 @@ export function createEditorExtensions(options: {
   const getFs = options.getFs ?? (() => null)
 
   return [
-    StarterKit.configure({
+    DocStarterKit.configure({
       link: false,
       codeBlock: false,
-      heading: { levels: [1, 2, 3, 4, 5, 6] },
+      heading: { levels: [...headingLevels] },
     }),
     DocLink,
     TextStyleKit.configure({ fontFamily: false, lineHeight: false }),
-    TextAlign.configure({
+    DocTextAlign.configure({
       types: ['heading', 'paragraph', 'blockquote'],
       alignments: ['left', 'center', 'right'],
       defaultAlignment: null,

@@ -113,6 +113,11 @@ export class CommandService extends Service {
   dispatchKeydown(event: KeyboardEvent): boolean {
     if (event.repeat || event.defaultPrevented) return false
     const command = commandForKeyEvent(this.commands, event)
+    if (command && /^tab\.select[1-68]$/.test(command.id) &&
+      event.target instanceof Element &&
+      event.target.closest('[contenteditable]')?.matches('.tiptap[contenteditable="true"]')) {
+      return false
+    }
     // Desktop Cmd+W is always live, including with no article open, so the
     // last press can close the window. The browser keeps the hasActiveNote gate.
     if (command?.id === 'tab.close' && isDesktopRuntime()) {

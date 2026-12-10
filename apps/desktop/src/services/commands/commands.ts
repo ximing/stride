@@ -17,9 +17,8 @@
 //   - Tree-local arrows/Enter/F2 are handled only while a tree item is focused.
 //     tree.collapseAll is a manifest command without a global shortcut.
 //   - The TipTap editor keymap owns editing chords (Mod+B, Mod+Alt+2, …).
-//     Those chords must never overlap a manifest chord; the dispatcher listens
-//     on window capture and wins any overlap, which would silently kill the
-//     editor binding.
+//     The window capture dispatcher gives Mod+1–6 and Mod+8 to the focused document
+//     editor and uses those chords for tab selection elsewhere.
 //   - Overlay-local keys (arrows, Enter, Escape, and Tab where a menu already
 //     handles it) go to the frontmost overlay from one window capture listener,
 //     after dispatchKeydown passes. Arrow-key repeat inside that overlay stays.

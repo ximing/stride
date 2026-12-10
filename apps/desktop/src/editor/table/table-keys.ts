@@ -2,8 +2,8 @@ import { Extension, type Editor } from '@tiptap/core';
 import { handleTableShortcut, type TableShortcut } from './table-actions';
 
 /**
- * Inside a table: ⌘↑ / ⌘↓ add a row, ⌘← / ⌘→ add a column.
- * Shift deletes that row or column. Outside a table these keys stay as text navigation.
+ * Inside a table, Alt+Arrow and Mod+Arrow insert rows or columns.
+ * Mod+Shift+Arrow deletes them. Outside tables the keys keep their normal behavior.
  */
 export const tableKeys = Extension.create({
   name: 'tableKeys',
@@ -11,6 +11,10 @@ export const tableKeys = Extension.create({
   addKeyboardShortcuts() {
     const bind = (shortcut: TableShortcut) => () => handleTableShortcut(this.editor as Editor, shortcut);
     return {
+      'Alt-ArrowUp': bind('addRowBefore'),
+      'Alt-ArrowDown': bind('addRowAfter'),
+      'Alt-ArrowLeft': bind('addColumnBefore'),
+      'Alt-ArrowRight': bind('addColumnAfter'),
       'Mod-ArrowUp': bind('addRowBefore'),
       'Mod-ArrowDown': bind('addRowAfter'),
       'Mod-ArrowLeft': bind('addColumnBefore'),

@@ -65,6 +65,26 @@ function foldChevron(): SVGSVGElement {
 }
 
 export const codeBlockExtension = CodeBlockLowlight.extend({
+  addKeyboardShortcuts() {
+    const parent = this.parent?.()
+    return {
+      ...parent,
+      'Ctrl-Alt-c': () => this.editor.commands.toggleCodeBlock(),
+      Enter: (props) => {
+        const { selection } = this.editor.state
+        const { $from } = selection
+        if (selection.empty && $from.parent.type.name === 'paragraph' &&
+          $from.parentOffset === 3 && $from.parent.textContent === '```') {
+          return this.editor.chain()
+            .deleteRange({ from: $from.start(), to: $from.end() })
+            .setCodeBlock()
+            .run()
+        }
+        return parent?.Enter?.(props) ?? false
+      },
+    }
+  },
+
   addAttributes() {
     return {
       ...this.parent?.(),
