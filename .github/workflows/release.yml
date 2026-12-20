@@ -10,8 +10,9 @@
 #   Windows  NSIS + latest.yml
 #
 # Tag-push only. contents: write is limited to creating the Release.
-# No code signing is required. CSC_LINK is passed through when the secret
-# exists; otherwise the artifacts are unsigned.
+# No code signing is required. The bundle script drops an empty CSC_LINK.
+# GitHub still injects a missing secret as "", and electron-builder treats
+# that empty string as a certificate file path.
 
 name: Release
 

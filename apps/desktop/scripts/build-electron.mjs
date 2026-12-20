@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process'
+import { createRequire } from 'node:module'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -32,17 +33,24 @@ if (bundleOnly) {
   process.exit(0)
 }
 
-const builderBin = path.join(desktopRoot, 'node_modules', '.bin', 'electron-builder')
+const require = createRequire(path.join(desktopRoot, 'package.json'))
+const builderCli = require.resolve('electron-builder/cli.js')
 const configPath = path.join(desktopRoot, 'electron-builder.yml')
 const builderArgs = process.argv.slice(2).filter((arg) => arg !== '--bundle-only')
 const env = { ...process.env }
+// An empty CSC_LINK is not "unset". electron-builder then treats it as a
+// certificate file and fails with "<desktop dir> not a file".
+if (!env.CSC_LINK) {
+  delete env.CSC_LINK
+  delete env.CSC_KEY_PASSWORD
+}
 // Local Apple Development identity. electron-builder only auto-selects Developer ID,
 // so an ad-hoc resign would change the keychain cdhash and prompt on every install.
 const cscName = env.CSC_NAME || cscNameFromFile(path.join(desktopRoot, '.env'))
 if (cscName) env.CSC_NAME = cscName
 const result = spawnSync(
-  builderBin,
-  ['--config', configPath, '--publish', 'never', ...builderArgs],
+  process.execPath,
+  [builderCli, '--config', configPath, '--publish', 'never', ...builderArgs],
   {
     cwd: desktopRoot,
     stdio: 'inherit',
