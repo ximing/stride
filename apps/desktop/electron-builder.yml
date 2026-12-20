@@ -24,6 +24,9 @@ win:
   target:
     - nsis
 linux:
+  # Package name @stride/desktop otherwise becomes executableName "@stridedesktop",
+  # which AppImage rejects.
+  executableName: stride-desktop
   icon: build/icon.png
   target:
     - AppImage
